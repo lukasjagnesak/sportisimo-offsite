@@ -46,3 +46,7 @@ nic dalšího se nenastavuje. `vercel.json` jen povoluje mikrofon a sdílení zv
    Viterbi přes akordy (změny preferovány na začátku taktu) → tónina (Krumhansl) → doporučený kapodastr.
 
 Vše běží lokálně v prohlížeči (analýza ve Web Workeru), nic se neodesílá na server.
+
+## Axis kostka (`/kostka/`)
+
+Samostatná stránka `public/kostka/index.html`: průvodce složením jedné konkrétní axis kostky s 3D modelem, animací tahů a kontrolou tahu živou kamerou nebo z fotky. Obraz se zpracovává jen v prohlížeči.

@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<title>Axis kostka krok za krokem</title>
+<meta name="claude:search" content="Průvodce složením jedné konkrétní rozházené axis kostky (tvarová varianta kostky 3×3×3). Ukazuje 3D model kostky, animaci každého z 21 tahů a závěrečné přehození tří středových krytek. Tah umí zkontrolovat z fotky nebo živě z kamery. Rubik's axis cube solver.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--stage:#0d5c63;--bg:light-dark(#ffffff,#0b2427);--ink:light-dark(#10262a,#eef6f5);--soft:light-dark(#4d6468,#a9c1c1);--line:light-dark(#d5dedd,#28484b);--act:#ff6a13;--ok:light-dark(#0a7a3c,#5fd48f);--bad:light-dark(#b81f1f,#ff9a8f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+main{display:grid;grid-template-columns:minmax(0,1fr);min-height:100dvh;align-content:start}
+.stage{position:relative;background:var(--stage);height:52dvh;min-height:300px;color:#fff}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#arrow{pointer-events:none}
+.top{position:absolute;inset:12px 16px auto;display:flex;justify-content:space-between;gap:12px;pointer-events:none;font-weight:500}
+.hold{position:absolute;inset:auto 16px 10px;text-align:center;font-size:14px;pointer-events:none}
+.panel{padding:18px 16px 28px;max-width:640px;width:100%;margin:auto}
+h1{font-size:16px;margin:0;font-weight:500}
+h2{font-size:clamp(25px,7vw,36px);line-height:1.1;margin:0 0 8px;text-wrap:balance}
+p{margin:0 0 12px}.soft{color:var(--soft)}
+button,.btn{font:inherit;font-weight:500;min-height:48px;padding:10px 16px;border-radius:10px;border:1.5px solid var(--line);background:none;color:inherit;cursor:pointer;text-align:center}
+button:focus-visible,.btn:focus-within{outline:3px solid var(--act);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+.pri{background:var(--act);border-color:var(--act);color:#1d0d00;font-weight:700}
+.row{display:flex;gap:10px;margin:14px 0 10px}.row>*{flex:1}.row .pri{flex:2}
+.btn input{position:absolute;opacity:0;width:1px;height:1px}
+#rail{display:flex;gap:6px;overflow-x:auto;padding:6px 2px 10px;margin-top:10px}
+#rail button{flex:none;min-width:44px;min-height:44px;padding:0 8px;font-size:15px}
+#rail .done{color:var(--soft);background:light-dark(#edf2f1,#12363a)}#rail .now{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.note{border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;margin:14px 0}
+.note b{display:block;margin-bottom:2px}
+#msg{font-weight:500;min-height:1.5em;margin:0}.ok{color:var(--ok)}.bad{color:var(--bad)}
+#cam{position:absolute;inset:0;margin:auto;aspect-ratio:3/4;width:min(100%,49dvh);height:fit-content;background:#000;overflow:hidden}.live .stage{height:min(66dvh,133vw)}.live .hold{display:none}.live .top{text-shadow:0 1px 4px #000}
+#cam video,#cam canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+[hidden]{display:none!important}
+details{border-top:1.5px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:500;min-height:28px}details p{margin:10px 0 0}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}.stage{height:100dvh;position:sticky;top:0}.panel{padding:48px 40px}}
+</style>
+</head>
+<body>
+<main>
+<section class="stage" aria-label="3D model kostky">
+  <canvas id="gl"></canvas><canvas id="arrow"></canvas>
+  <div id="cam" hidden><video id="video" playsinline muted autoplay></video><canvas id="over"></canvas></div>
+  <div class="top"><h1>Axis kostka</h1><span id="count"></span></div>
+  <div class="hold" id="hold"></div>
+</section>
+<section class="panel">
+  <h2 id="title"></h2>
+  <p id="text"></p>
+  <div id="extra"></div>
+  <div class="row"><button id="back">Zpět</button><button id="next" class="pri">Mám otočeno</button></div>
+  <div class="row" id="tools"><button id="replay">Přehrát znovu</button><button id="live">Živá kamera</button><label class="btn" id="shotL">Ověřit fotkou<input id="shot" type="file" accept="image/*" capture="environment"></label></div>
+  <p id="msg" role="status" aria-live="polite"></p>
+  <nav id="rail" aria-label="Kroky"></nav>
+  <details><summary>Ztratil jsem se, nesedí mi tvar</summary><p>Porovnej kostku s modelem nahoře, dá se otáčet prstem. V liště kroků klepni na předchozí čísla a najdi krok, po kterém tvoje kostka vypadá stejně. Odtud pokračuj. Když jsi otočil špatnou vrstvu, stačí ten jeden tah vrátit.</p></details>
+  <details><summary>Jak poznám, která vrstva je která</summary><p>Podle středu. Středy při otáčení nemění místo: vpředu zelená/bílá, vpravo červená/zelená, nahoře oranžová/modrá, vlevo oranžová/žlutá, dole červená/bílá, vzadu modrá/žlutá. Střed je dílek uprostřed vrstvy, úhlopříčně rozdělený na dvě barvy.</p></details>
+</section>
+</main>
+<script id="core">
+// Model axis kostky: běžná 3×3×3 (řezy ±0,5) uvnitř krychle otočené o 60° kolem tělesové úhlopříčky.
+const Cube = (() => {
+  const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  const lin = (a, b, s) => [a[0]+b[0]*s, a[1]+b[1]*s, a[2]+b[2]*s];
+  const unit = a => { const l = Math.hypot(...a); return a.map(x => x/l); };
+  const mul = (A, B) => { const r = Array(9); for (let i=0;i<3;i++) for (let j=0;j<3;j++) r[i*3+j] = A[i*3]*B[j]+A[i*3+1]*B[3+j]+A[i*3+2]*B[6+j]; return r; };
+  const app = (A, v) => [A[0]*v[0]+A[1]*v[1]+A[2]*v[2], A[3]*v[0]+A[4]*v[1]+A[5]*v[2], A[6]*v[0]+A[7]*v[1]+A[8]*v[2]];
+  const tr = A => [A[0],A[3],A[6],A[1],A[4],A[7],A[2],A[5],A[8]];
+  const rot = (ax, a) => { const [x,y,z] = ax, c = Math.cos(a), s = Math.sin(a), t = 1-c;
+    return [t*x*x+c,t*x*y-s*z,t*x*z+s*y,t*x*y+s*z,t*y*y+c,t*y*z-s*x,t*x*z-s*y,t*y*z+s*x,t*z*z+c]; };
+  // barvy ploch 0..5: oranžová, modrá, žlutá, červená, zelená, bílá
+  const N = [[2,2,-1],[-1,2,2],[2,-1,2]].map(v => v.map(x => x/3)); N.push(...N.map(v => v.map(x => -x)));
+  const clip = (P, m, e) => { const Q = [];
+    P.forEach((A, i) => { const B = P[(i+1)%P.length], x = dot(A,m)-e, y = dot(B,m)-e;
+      if (x <= 1e-9) Q.push(A);
+      if ((x < -1e-9 && y > 1e-9) || (x > 1e-9 && y < -1e-9)) Q.push(A.map((v,k) => v+(B[k]-v)*x/(x-y))); });
+    return Q; };
+  const area = P => { let s = [0,0,0]; for (let i=1;i<P.length-1;i++) s = lin(s, cross(lin(P[i],P[0],-1), lin(P[i+1],P[0],-1)), 1); return s; };
+  function faces(c) {
+    const hs = [];
+    for (let i=0;i<3;i++) { const e=[0,0,0]; e[i]=1; const m=e.map(x=>-x);
+      if (c[i]>=0) hs.push([m, c[i]===1?-.5:.5, -1]); if (c[i]<=0) hs.push([e, c[i]===-1?-.5:.5, -1]); }
+    N.forEach((n,k) => hs.push([n,1.5,k]));
+    const out = [];
+    hs.forEach(([n,d,tag],i) => {
+      const u = unit(cross(n,[.3,.5,.8])), v = cross(n,u), o = n.map(x=>x*d);
+      let P = [[1,1],[-1,1],[-1,-1],[1,-1]].map(([a,b]) => lin(lin(o,u,9*a),v,9*b));
+      hs.forEach(([m,e],j) => { if (j!==i && P.length>2) P = clip(P,m,e); });
+      P = P.filter((p,k) => Math.hypot(...lin(p,P[(k+1)%P.length],-1)) > 1e-6);
+      if (P.length<3 || Math.hypot(...area(P))<1e-3) return;
+      if (dot(area(P),n)<0) P.reverse();
+      let S = null;
+      if (tag>=0) { S = P; P.forEach((a,k) => { const b=P[(k+1)%P.length], w=unit(cross(lin(b,a,-1),n)); if (S.length>2) S = clip(S,w,dot(w,a)-.085); }); if (S.length<3) S=null; }
+      out.push({P, n, tag, S});
+    });
+    return out;
+  }
+  const CELLS = []; for (let x=-1;x<2;x++) for (let y=-1;y<2;y++) for (let z=-1;z<2;z++) if (x||y||z) CELLS.push([x,y,z]);
+  const GEO = {}; CELLS.forEach(c => GEO[c] = faces(c));
+  const AX = {U:[0,1,0],R:[1,0,0],F:[0,0,1],D:[0,-1,0],L:[-1,0,0],B:[0,0,-1]};
+  const ang = m => (m[1]==='2' ? -Math.PI : m[1]==="'" ? Math.PI/2 : -Math.PI/2);
+  // stav: [{p: poloha, M: natočení (domov → teď)}]
+  const make = raw => raw.map(([p,M]) => ({p, M, h: app(tr(M),p).map(Math.round)}));
+  const move = (S, m) => { const d=AX[m[0]], A=rot(d,ang(m)).map(Math.round); return S.map(c => dot(c.p,d)===1 ? {p:app(A,c.p), M:mul(A,c.M), h:c.h} : c); };
+  return {dot,cross,lin,unit,mul,app,tr,rot,GEO,CELLS,AX,ang,make,move};
+})();
+
+// Rozpoznání: hledá polohu kostky, při které vykreslený model nejlíp odpovídá barvám v obraze.
+const Vision = (() => {
+  const {dot,mul,app,rot,GEO,AX} = Cube;
+  const W = 126, H = 168;               // pracovní rozlišení (na výšku)
+  const D = new Float32Array(W*H), C = new Uint8Array(W*H);
+  const NONE = 6, UNK = 6;
+  // třídy: 0 oranžová 1 modrá 2 žlutá 3 červená 4 zelená 5 bílá 6 neznámé (pozadí, ruka)
+  function classify(rgba, w, h) {       // vstup má stejný poměr stran jako W×H
+    const L = new Uint8Array(W*H), fx = w/W, fy = h/H;
+    for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
+      let i = ((((y+.5)*fy)|0)*w + (((x+.5)*fx)|0))*4;
+      const r=rgba[i], g=rgba[i+1], b=rgba[i+2], v=Math.max(r,g,b), m=Math.min(r,g,b), d=v-m, s=v?255*d/v:0;
+      let q = d===0?0 : v===r ? 60*(g-b)/d : v===g ? 120+60*(b-r)/d : 240+60*(r-g)/d; if (q<0) q+=360;
+      let k = UNK;
+      if (s<38 && v>165) k=5;
+      else if (s>150 && q>=37 && q<=62 && v>150) k=2;
+      else if (s>185 && q>=11 && q<37 && v>120) k=0;
+      else if (s>160 && (q>=338 || q<11) && v>95) k=3;
+      else if (s>90 && q>=118 && q<=192 && v>45) k=4;
+      else if (s>90 && q>=195 && q<=252 && v>55) k=1;
+      L[y*W+x]=k;
+    }
+    return L;
+  }
+  function blob(L) {                    // střed a velikost barevné skvrny, odolně vůči šumu
+    let cx=W/2, cy=H/2, r=1e9, n=0, sd=0;
+    for (let it=0; it<6; it++) { let sx=0, sy=0, ss=0; n=0;
+      for (let y=1;y<H-1;y++) for (let x=1;x<W-1;x++) { const i=y*W+x, k=L[i];
+        if (k===UNK||k===5||L[i-1]!==k||L[i+1]!==k||L[i-W]!==k||L[i+W]!==k||Math.hypot(x-cx,y-cy)>r) continue; n++; sx+=x; sy+=y; ss+=(x-cx)**2+(y-cy)**2; }
+      if (n<40) return null; cx=sx/n; cy=sy/n; sd=Math.sqrt(ss/n); if (it) r=Math.max(12,sd*2.3); }
+    return {cx,cy,sd,n};
+  }
+  // cena [vykresleno][viděno]
+  const COST = []; for (let a=0;a<7;a++) { COST.push(new Float32Array(7).fill(1)); for (let b=0;b<7;b++) if (a===b) COST[a][b]=0; if (a<6) COST[a][6]=.75; }
+  COST[5][6]=.5; COST[6][5]=.8;
+  const px = new Float32Array(48), py = new Float32Array(48);
+  function fill(P, A, t, f, nn, d0, col, keep) {
+    let n=P.length, y0=1e9, y1=-1e9;
+    for (let i=0;i<n;i++) { const q=P[i], X=A[0]*q[0]+A[1]*q[1]+A[2]*q[2]+t[0], Y=A[3]*q[0]+A[4]*q[1]+A[5]*q[2]+t[1], Z=A[6]*q[0]+A[7]*q[1]+A[8]*q[2]+t[2];
+      px[i]=X/Z*f+W/2; py[i]=Y/Z*f+H/2; if (py[i]<y0) y0=py[i]; if (py[i]>y1) y1=py[i]; }
+    for (let y=Math.max(0,Math.ceil(y0-.5)); y<H && y+.5<=y1; y++) {
+      let a=1e9, b=-1e9; const yy=y+.5;
+      for (let i=0;i<n;i++) { const j=i+1<n?i+1:0, u=py[i], v=py[j]; if ((u<=yy)===(v<=yy)) continue; const x=px[i]+(px[j]-px[i])*(yy-u)/(v-u); if (x<a) a=x; if (x>b) b=x; }
+      for (let x=Math.max(0,Math.ceil(a-.5)); x<W && x+.5<=b; x++) {
+        const z=d0/((x+.5-W/2)/f*nn[0]+(yy-H/2)/f*nn[1]+nn[2]), i=y*W+x;
+        if (keep ? z<=D[i]+1e-3 : z<D[i]) { D[i]=z; C[i]=col; }
+      }
+    }
+  }
+  // pose: {R, t, f}; lay: {d osa, a úhel} = vrstva v pohybu
+  function render(S, pose, lay) {
+    D.fill(1e9); C.fill(NONE); const {R,t,f}=pose, RL = lay && lay.a ? mul(R,rot(lay.d,lay.a)) : R;
+    for (const c of S) { const A=mul(lay&&dot(c.p,lay.d)===1?RL:R, c.M);
+      for (const F of GEO[c.h]) { const nn=app(A,F.n), q=app(A,F.P[0]), d0=nn[0]*(q[0]+t[0])+nn[1]*(q[1]+t[1])+nn[2]*(q[2]+t[2]);
+        if (d0>=0) continue; fill(F.P,A,t,f,nn,d0,5,false); if (F.S && F.tag!==5) fill(F.S,A,t,f,nn,d0,F.tag,true); } }
+  }
+  let box=[0,0,W,H];
+  function setBox(b) { const r=b.sd*3.6; box=[Math.max(0,b.cx-r|0),Math.max(0,b.cy-r|0),Math.min(W,b.cx+r|0),Math.min(H,b.cy+r|0)]; }
+  function score(L, S, pose, lay) { render(S,pose,lay); let e=0;
+    for (let y=box[1];y<box[3];y++) for (let i=y*W+box[0], k=y*W+box[2]; i<k; i++) e+=COST[C[i]][L[i]]; return e; }
+  function base(L) { let e=0; for (let y=box[1];y<box[3];y++) for (let i=y*W+box[0],k=y*W+box[2];i<k;i++) e+=COST[6][L[i]]; return e; }
+  const step=(p,j,s)=>{ let {R,t,f,a}=p; if (j<3) { const v=[0,0,0]; v[j]=1; R=mul(rot(v,s*.07),R); } else if (j<6) { t=t.slice(); t[j-3]+=s*(j===5?.3:.08); } else a=Math.max(-.45,Math.min(.45,a+s*.09)); return {R,t,f,a}; };
+  function refine(L, S, d, p, steps, free=7) {
+    let e=score(L,S,p,{d,a:p.a});
+    for (const s of steps) for (let rep=0; rep<3; rep++) { let ch=false;
+      for (let j=0;j<free;j++) for (const g of [s,-s]) for (;;) { const q=step(p,j,g), v=score(L,S,q,{d,a:q.a}); if (v<e-.3) { p=q; e=v; ch=true; } else break; }
+      if (!ch) break; }
+    return {e, p};
+  }
+  const rnd=()=>{ let q,l; do { q=[0,0,0,0].map(()=>Math.random()*2-1); l=Math.hypot(...q); } while(l>1||l<.1); const [x,y,z,w]=q.map(v=>v/l);
+    return [1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w),2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w),2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)]; };
+  const SPREAD=1.32;                    // typický rozptyl barevných bodů v jednotkách modelu
+  function search(L, S, d, angles, f, n) {
+    const b=blob(L); if (!b) return null; setBox(b);
+    const z=Math.min(20,Math.max(4,SPREAD*f/b.sd)), t=[(b.cx-W/2)/f*z,(b.cy-H/2)/f*z,z], c=[];
+    for (let i=0;i<n;i++) { const p={R:rnd(),t,f,a:angles[i%angles.length]}; c.push({p,e:score(L,S,p,{d,a:p.a})}); }
+    c.sort((x,y)=>x.e-y.e);
+    let r=c.slice(0,Math.max(10,n/100|0)).map(q=>refine(L,S,d,q.p,[2,1])).sort((x,y)=>x.e-y.e).slice(0,2).map(q=>refine(L,S,d,q.p,[1,.5,.25])).sort((x,y)=>x.e-y.e)[0];
+    r.q=1-r.e/base(L); return r;
+  }
+  // Porovná stav před tahem, po tahu a po všech jiných tazích ze stejného pohledu.
+  function decide(L, S, m, pose) {
+    const b=base(L), out=[], P=pose, d=AX[m[0]]; // P.a = o kolik je otáčená vrstva nedotočená
+    const add=(k,St)=>out.push({k,St,q:1-score(L,St,P,{d,a:P.a})/b});
+    add('pred',S); for (const f of 'URFDLB') for (const x of ['','2',"'"]) add(f+x,Cube.move(S,f+x));
+    out.sort((x,y)=>y.q-x.q);
+    const keep=new Set([...out.slice(0,3).map(o=>o.k),'pred',m]);
+    const r=out.filter(o=>keep.has(o.k)).map(o=>{ const z=refine(L,o.St,d,P,[.5,.25]); return {k:o.k,q:1-z.e/b,p:z.p}; }).sort((x,y)=>y.q-x.q);
+    const g=k=>r.find(o=>o.k===k), best=r[0], next=r[1];
+    const a=g('pred').q, c=g(m).q;
+    const verdict = best.q<.62 ? 'nevidim' : best.q-Math.max(a,c)>=.05 ? 'jiny' : c-a>=.03 && best.q-c<.03 ? 'hotovo' : a-c>=.03 && best.q-a<.03 ? 'pred' : 'nejiste';
+    return {verdict,best:best.k,q:best.q,margin:best.q-next.q,qPred:g('pred').q,qPo:g(m).q,p:best.p};
+  }
+  return {decide,W,H,classify,blob,setBox,score,base,refine,search,render,C};
+})();
+
+</script>
+<script>
+{
+const DATA={"state":[[[-1,-1,-1],[0,1,0,0,0,-1,-1,0,0]],[[-1,-1,0],[1,0,0,0,-1,0,0,0,-1]],[[-1,-1,1],[-1,0,0,0,0,1,0,1,0]],[[-1,0,-1],[0,-1,0,0,0,1,-1,0,0]],[[-1,0,0],[-1,0,0,0,1,0,0,0,-1]],[[-1,0,1],[-1,0,0,0,-1,0,0,0,1]],[[-1,1,-1],[0,0,1,-1,0,0,0,-1,0]],[[-1,1,0],[0,0,1,-1,0,0,0,-1,0]],[[-1,1,1],[0,0,-1,-1,0,0,0,1,0]],[[0,-1,-1],[1,0,0,0,1,0,0,0,1]],[[0,-1,0],[0,-1,0,1,0,0,0,0,1]],[[0,-1,1],[0,1,0,0,0,1,1,0,0]],[[0,0,-1],[1,0,0,0,-1,0,0,0,-1]],[[0,0,1],[0,-1,0,-1,0,0,0,0,-1]],[[0,1,-1],[0,0,1,1,0,0,0,1,0]],[[0,1,0],[-1,0,0,0,1,0,0,0,-1]],[[0,1,1],[1,0,0,0,1,0,0,0,1]],[[1,-1,-1],[-1,0,0,0,1,0,0,0,-1]],[[1,-1,0],[0,-1,0,0,0,-1,1,0,0]],[[1,-1,1],[1,0,0,0,0,-1,0,1,0]],[[1,0,-1],[0,1,0,-1,0,0,0,0,1]],[[1,0,0],[0,-1,0,0,0,1,-1,0,0]],[[1,0,1],[-1,0,0,0,-1,0,0,0,1]],[[1,1,-1],[0,0,-1,0,-1,0,-1,0,0]],[[1,1,0],[0,-1,0,-1,0,0,0,0,-1]],[[1,1,1],[0,-1,0,-1,0,0,0,0,-1]]],"sol":["R2","L","F'","D2","B","R","B'","R2","B","L2","F'","U2","L2","D","R2","U2","F2","R2","L2","D2","B2"],"goal":[0,-1,0,-1,0,0,0,0,-1]};
+const {dot,mul,app,rot,lin,unit,cross,GEO,AX,ang,make,move}=Cube, $=i=>document.getElementById(i);
+const SKEW=-18*Math.PI/180;
+const NAME={U:['Horní','oranžová/modrá'],R:['Pravou','červená/zelená'],F:['Přední','zelená/bílá'],D:['Spodní','červená/bílá'],L:['Levou','oranžová/žlutá'],B:['Zadní','modrá/žlutá']};
+const HINT={R:'přední část jede nahoru','R\'':'přední část jede dolů',L:'přední část jede dolů','L\'':'přední část jede nahoru',U:'přední část jede doleva','U\'':'přední část jede doprava',D:'přední část jede doprava','D\'':'přední část jede doleva',F:'horní část jede doprava','F\'':'horní část jede doleva',B:'horní část jede doleva','B\'':'horní část jede doprava'};
+const what=m=>NAME[m[0]][0]+' vrstvu otoč '+(m[1]==='2'?'o půl otáčky':m[1]==="'"?'o čtvrt proti směru hodin':'o čtvrt po směru hodin');
+const inv=m=>m[1]==='2'?m:m[1]==="'"?m[0]:m+"'";
+// kroky
+const states=[make(DATA.state)]; DATA.sol.forEach(m=>states.push(move(states.at(-1),m)));
+const capMoves=[]; const goal=states.at(-1).map(c=>{ if(Math.hypot(...c.p)>1.01||c.M.every((v,i)=>v===DATA.goal[i])) return c; const p=app(DATA.goal,c.h); capMoves.push({c,p}); return {p,M:DATA.goal,h:c.h}; });
+const steps=[{k:'start',S:states[0]},...DATA.sol.map((m,i)=>({k:'move',m,S:states[i]})),{k:'caps',S:states.at(-1)},{k:'done',S:goal}];
+let cur=0; try{ cur=Math.min(steps.length-1,Math.max(0,+localStorage.getItem('axis-krok')||0)); }catch{}
+
+// --- 3D ---
+const COL=[[1,.40,.07],[.05,.27,.68],[1,.80,.03],[.83,.08,.07],[.0,.47,.22],[1,1,1]], PLA=[.86,.88,.89];
+const gl=$('gl').getContext('webgl',{antialias:true,alpha:true}); let prog,buf,loc={};
+if(gl){ const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o;}; prog=gl.createProgram();
+ gl.attachShader(prog,sh(gl.VERTEX_SHADER,'attribute vec3 p,c;uniform vec4 q;varying vec3 v;void main(){v=c;gl_Position=vec4(p.x*q.x,p.y*q.y,(-p.z-q.z)*q.w-0.6,-p.z);}'));
+ gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,'precision mediump float;varying vec3 v;void main(){gl_FragColor=vec4(v,1.);}')); gl.linkProgram(prog); gl.useProgram(prog); buf=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+ for(const [n,o] of [['p',0],['c',12]]){const a=gl.getAttribLocation(prog,n);gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,3,gl.FLOAT,false,24,o);} loc.q=gl.getUniformLocation(prog,'q'); gl.enable(gl.DEPTH_TEST); }
+const view={yaw:-.55,pitch:.5,ty:-.55,tp:.5,user:false}, DIST=13;
+const VIEWS={R:[-.75,.42],U:[-.45,.75],F:[-.4,.42],L:[.75,.42],D:[-.45,-.7],B:[-1.95,.5]};
+const vrot=()=>mul(rot([1,0,0],view.pitch),rot([0,1,0],view.yaw));
+let anim=1, t0=0, playing=false;
+const ease=t=>t<.5?2*t*t:1-(-2*t+2)**2/2;
+function pieces(){ // [{M,o,h,hot}]
+  const s=steps[cur], e=ease(anim);
+  if(s.k==='caps') return s.S.map(c=>{ const x=capMoves.find(q=>q.c===c); if(!x) return {M:c.M,o:[0,0,0],h:c.h,hot:false};
+    const out=Math.min(1,Math.min(e,1-e)*4)*1.9, w=Math.min(1,Math.max(0,(e-.25)*2)), ax=cross(c.p,x.p), T=rot(ax,w*Math.PI/2), A=mul(T,c.M), B=e>=.5?DATA.goal:A;
+    return {M:B,o:app(T,c.p).map(v=>v*out),h:c.h,hot:true}; });
+  const d=s.k==='move'?AX[s.m[0]]:s.k==='start'?AX.R:null, a=s.k==='move'?e*ang(s.m):s.k==='start'?SKEW*(1-e):0, A=d&&rot(d,a);
+  return s.S.map(c=>{const hot=d&&dot(c.p,d)===1;return {M:hot?mul(A,c.M):c.M,o:[0,0,0],h:c.h,hot:!d||hot};});
+}
+function draw(){
+  const cv=$('gl'), r=cv.getBoundingClientRect(), dp=Math.min(2,devicePixelRatio||1), w=r.width*dp|0, h=r.height*dp|0;
+  for(const c of [cv,$('arrow')]) if(c.width!==w||c.height!==h){c.width=w;c.height=h;}
+  const V=vrot(), fit=Math.min(w,h*.86)*(steps[cur].k==='caps'?.72:.95), fx=4.1*fit/w, fy=4.1*fit/h;
+  if(gl){ const out=[]; const s=steps[cur];
+    for(const q of pieces()){ const A=mul(V,q.M), o=app(V,q.o);
+      for(const F of GEO[q.h]){ const n=app(A,F.n); const l=.66+.34*Math.max(0,dot(n,[.35,.72,.6])), dim=q.hot||s.k==='start'?1:.62;
+        const put=(P,c,up)=>{const pts=P.map(p=>{const x=app(A,lin(p,F.n,up));return [x[0]+o[0],x[1]+o[1],x[2]+o[2]-DIST];}), k=c.map((v,i)=>v*l*dim+[.05,.36,.39][i]*(1-dim)*.6);
+          for(let i=1;i<pts.length-1;i++) for(const p of [pts[0],pts[i],pts[i+1]]) out.push(...p,...k);};
+        put(F.P,PLA,0); if(F.S) put(F.S,COL[F.tag],.012); } }
+    gl.viewport(0,0,w,h); gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); gl.uniform4f(loc.q,fx,fy,DIST-5,1.6);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(out),gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLES,0,out.length/6); }
+  const g=$('arrow').getContext('2d'); g.clearRect(0,0,w,h); const s=steps[cur];
+  if(s.k==='move') arrow(g,p=>{const x=app(V,p),z=DIST-x[2];return [w/2+x[0]/z*fx*w/2,h/2-x[1]/z*fy*h/2];},V,s.m,dp*5);
+}
+function arrow(g,proj,V,m,lw){ // oblouk kolem osy vrstvy, střed na straně k divákovi
+  const d=AX[m[0]], a=ang(m), back=app([V[0],V[3],V[6],V[1],V[4],V[7],V[2],V[5],V[8]],[0,.35,1]);
+  let u=lin(back,d,-dot(back,d)); if(Math.hypot(...u)<.2) u=Math.abs(d[1])<.5?[0,1,0]:[1,0,0]; u=unit(u); const c=d.map(v=>v*1.25), pts=[];
+  for(let i=0;i<=28;i++){ const x=app(rot(d,(i/28-.5)*Math.sign(a)*Math.min(2.5,Math.abs(a))*.95),u); pts.push(proj([c[0]+x[0]*2.35,c[1]+x[1]*2.35,c[2]+x[2]*2.35])); }
+  const e=pts[28],b=pts[25],q=Math.atan2(e[1]-b[1],e[0]-b[0]),s=lw*3.4;
+  for(const [col,k] of [['#06282c',1.7],['#fff',1]]){ g.strokeStyle=g.fillStyle=col; g.lineWidth=lw*k; g.lineCap='round'; g.lineJoin='round'; g.beginPath(); pts.slice(0,27).forEach((p,i)=>i?g.lineTo(...p):g.moveTo(...p)); g.stroke();
+    g.beginPath(); g.moveTo(e[0]+Math.cos(q)*s*.7,e[1]+Math.sin(q)*s*.7); for(const z of [2.4,-2.4]) g.lineTo(e[0]+Math.cos(q+z)*s,e[1]+Math.sin(q+z)*s); g.closePath(); if(k>1){g.lineWidth=lw*.7;g.stroke();} g.fill(); }
+}
+let raf=0; const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function tick(now){ raf=0; let more=false;
+  if(playing){ const T=steps[cur].k==='caps'?3600:steps[cur].m?.[1]==='2'?1500:1100; anim=Math.min(1,Math.max(0,(now-t0-500)/T)); if(anim<1) more=true; else playing=false; }
+  if(!view.user){ const a=view.ty-view.yaw,b=view.tp-view.pitch; if(Math.abs(a)+Math.abs(b)>.002){view.yaw+=a*.16;view.pitch+=b*.16;more=true;} }
+  draw(); if(more) kick(); }
+const kick=()=>{ if(!raf) raf=requestAnimationFrame(tick); };
+function play(){ view.user=false; if(calm){ anim=1; playing=false; } else { anim=0; t0=performance.now(); playing=true; } kick(); }
+{ let l=null; const c=$('gl'); c.addEventListener('pointerdown',e=>{l=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId);view.user=true;}); c.addEventListener('pointermove',e=>{if(!l)return;view.yaw+=(e.clientX-l[0])*.01;view.pitch=Math.max(-1.5,Math.min(1.5,view.pitch+(e.clientY-l[1])*.01));l=[e.clientX,e.clientY];kick();}); for(const n of ['pointerup','pointercancel']) c.addEventListener(n,()=>l=null); }
+const ro=new ResizeObserver(kick); ro.observe($('gl'));
+
+// --- texty ---
+$('rail').innerHTML=steps.map((s,i)=>`<button data-i="${i}">${s.k==='start'?'Start':s.k==='caps'?'Krytky':s.k==='done'?'Hotovo':i}</button>`).join('');
+$('rail').addEventListener('click',e=>{const b=e.target.closest('button');if(b)go(+b.dataset.i);});
+const CAPS='<div class="note"><b>Tři krytky středů jsou na špatném místě</b>Samotným otáčením proto tvoje kostka úplně složit nejde. Ověř si to: naproti oranžovo-modrému středu má být červeno-zelený, ale ty tam máš červeno-bílý. Rohy a hrany nejdřív složíme otáčením, krytky přehodíme na konci.</div>';
+function say(t,c=''){ $('msg').textContent=t; $('msg').className=c; }
+function show(){ const s=steps[cur];
+  $('count').textContent=s.k==='move'?`Tah ${cur} z ${DATA.sol.length}`:'';
+  $('hold').textContent=s.k==='done'?'':'Vpředu zelená/bílá, vpravo červená/zelená, nahoře oranžová/modrá';
+  $('extra').innerHTML=s.k==='start'?CAPS:'';
+  const T={start:['Chyť kostku jako na obrázku','Ke svým třem středům: zeleno-bílý dopředu, oranžovo-modrý nahoru, červeno-zelený doprava. Pravá vrstva je trochu pootočená, dorovnej ji nejkratší cestou. Takhle kostku drž po celou dobu.'],
+    caps:['Přehoď tři krytky středů','Všechno ostatní už je na místě. Vypáči opatrně nehtem nebo plochou plastovou hranou krytku nahoře, vlevo a dole. Oranžovo-modrá patří shora doleva, oranžovo-žlutá zleva dolů, červeno-bílá zdola nahoru. Natoč je tak, aby barvy navázaly na okolí. Když krytka nejde lehce, nepáč ji silou.'],
+    done:['Hotovo, kostka je složená','Každá stěna má jednu barvu a kostka má zase tvar krychle.']};
+  if(s.k==='move'){ $('title').textContent=what(s.m); const h=HINT[s.m]; $('text').textContent=`Její střed je ${NAME[s.m[0]][1]}. `+(s.m[1]==='2'?'Na směru nezáleží.':`Směr platí při pohledu přímo na tu vrstvu. Jak kostku držíš, ${h}.`); }
+  else { $('title').textContent=T[s.k][0]; $('text').textContent=T[s.k][1]; }
+  $('next').textContent=s.k==='start'?'Držím ji tak':s.k==='caps'?'Krytky sedí':'Mám otočeno'; $('next').hidden=s.k==='done'; $('back').disabled=!cur;
+  $('tools').querySelectorAll('#live,#shotL').forEach(b=>b.hidden=s.k==='caps'||s.k==='done'||(b.id==='live'&&!canLive)); $('replay').hidden=s.k==='done';
+  [...$('rail').children].forEach((b,i)=>{b.className=i<cur?'done':i===cur?'now':'';if(i===cur){b.setAttribute('aria-current','step');$('rail').scrollLeft=b.offsetLeft-$('rail').clientWidth/2+20-$('rail').offsetLeft;}else b.removeAttribute('aria-current');});
+  [view.ty,view.tp]=s.k==='move'?VIEWS[s.m[0]]:s.k==='caps'?[.6,.25]:[-.55,.5];
+  if(s.k==='caps'||s.k==='done') stopCam(); play(); }
+function go(i){ cur=Math.max(0,Math.min(steps.length-1,i)); try{localStorage.setItem('axis-krok',cur);}catch{} votes=[]; say(''); show(); if(innerWidth<900) scrollTo(0,0); }
+$('next').onclick=()=>go(cur+1); $('back').onclick=()=>go(cur-1); $('replay').onclick=play;
+
+// --- kontrola obrazem ---
+const canLive=!!navigator.mediaDevices?.getUserMedia && self===top;
+let votes=[], worker=null, stream=null, busy=false, seq=0, pend=null, lost=0;
+function workerMain(){ let last=null, SS=[];
+  onmessage=({data:q})=>{ if(q.states){SS=q.states;return;}
+    const L=Vision.classify(new Uint8ClampedArray(q.buf),q.w,q.h), S=SS[q.i], m=q.m, N=q.photo?2500:700; let r=null;
+    const angles=m?[0,-.25,.25]:[-.3,0], d=m?Cube.AX[m[0]]:Cube.AX.R, hyp=m?[S,Cube.move(S,m)]:[S];
+    if(q.photo||!last||last.f!==q.f) r=hyp.map(T=>Vision.search(L,T,d,angles,q.f,N)).filter(Boolean).sort((a,b)=>b.q-a.q)[0];
+    else { const b=Vision.blob(L); if(b){ Vision.setBox(b); r=hyp.map(T=>{const z=Vision.refine(L,T,d,last,[1,.5]);return {p:z.p,q:1-z.e/Vision.base(L)};}).sort((a,b)=>b.q-a.q)[0]; } }
+    if(!r||r.q<.5){ last=null; postMessage({id:q.id,verdict:'nevidim',q:r?r.q:0}); return; }
+    const o=m?Vision.decide(L,S,m,r.p):{verdict:r.q>.62?'vidim':'nevidim',q:r.q,p:r.p}; last=o.verdict==='nevidim'?null:{...o.p,a:o.p.a||0};
+    postMessage({id:q.id,...o}); }; }
+function ask(img,sw,sh,f,photo){ // výřez 3:4 na střed
+  if(!worker){ worker=new Worker(URL.createObjectURL(new Blob([$('core').textContent+';('+workerMain+')()'],{type:'text/javascript'}))); worker.postMessage({states}); worker.onmessage=e=>{const p=pend;pend=null;if(p&&p.id===e.data.id)p.ok(e.data);}; worker.onerror=()=>{const p=pend;pend=null;p?.ok({verdict:'chyba'});}; }
+  let cw=sw,ch=sh; if(sw/sh>.75) cw=sh*.75; else ch=sw/.75; const c=ask.c??=document.createElement('canvas'); c.width=378;c.height=504; const g=c.getContext('2d',{willReadFrequently:true}); g.imageSmoothingQuality='high';
+  g.drawImage(img,(sw-cw)/2,(sh-ch)/2,cw,ch,0,0,378,504); const b=g.getImageData(0,0,378,504).data.buffer, s=steps[cur];
+  return new Promise(ok=>{ pend={id:++seq,ok}; worker.postMessage({id:seq,buf:b,w:378,h:504,i:Math.min(cur,DATA.sol.length)-(s.k==='move'?1:0),m:s.m||null,f:f*Math.max(sw,sh)/ch*168,photo},[b]); }); }
+const wrong=r=>`Vypadá to na jiný tah. ${NAME[r.best[0]][0]} vrstvu (střed ${NAME[r.best[0]][1]}) vrať: ${what(inv(r.best)).split('otoč ')[1]}.`;
+$('shot').onchange=async e=>{ const f=e.target.files[0]; e.target.value=''; if(!f||pend) return; say('Hledám kostku na fotce…'); const at=cur, url=URL.createObjectURL(f), im=new Image(); im.src=url;
+  try{ await im.decode(); }catch{ URL.revokeObjectURL(url); say('Tuhle fotku se nepovedlo otevřít. Zkus ji vyfotit znovu.','bad'); return; }
+  const r=await ask(im,im.naturalWidth,im.naturalHeight,.754,true); URL.revokeObjectURL(url); if(at!==cur) return;
+  const v=r.verdict; if(v==='hotovo') say('Správně. Můžeš na další tah.','ok'); else if(v==='vidim') say('Kostku vidím a odpovídá modelu. Můžeme začít.','ok'); else if(v==='pred') say('Tahle vrstva ještě otočená není.','bad'); else if(v==='jiny') say(wrong(r),'bad');
+  else if(v==='nejiste') say('Z tohohle úhlu to nepoznám. Vyfoť kostku tak, aby byla vidět otáčená vrstva.'); else say('Kostku na fotce nepoznám. Vyfoť ji zblízka na světle a drž ji jen konečky prstů.','bad'); };
+$('live').onclick=()=>stream?stopCam():startCam();
+async function startCam(){ try{ stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:960}}}); }
+  catch(e){ say(e.name==='NotAllowedError'?'Kamera není povolená. V Safari klepni vedle adresy na nastavení webu a kameru povol, nebo použij Ověřit fotkou.':'Kameru se nepovedlo spustit. Použij Ověřit fotkou.','bad'); return; }
+  $('cam').hidden=false; document.body.classList.add('live'); scrollTo(0,0); $('live').textContent='Vypnout kameru'; const v=$('video'); v.srcObject=stream; await v.play().catch(()=>{}); votes=[]; lost=0; say('Namiř kameru na kostku.'); loop(); }
+function stopCam(){ stream?.getTracks().forEach(t=>t.stop()); stream=null; $('cam').hidden=true; document.body.classList.remove('live'); $('over').width=1; $('live').textContent='Živá kamera'; }
+async function loop(){ if(busy) return; busy=true;
+  while(stream){ const v=$('video'); if(!v.videoWidth||pend||document.hidden){ await new Promise(r=>setTimeout(r,120)); continue; }
+    const at=cur, r=await ask(v,v.videoWidth,v.videoHeight,.8,false); if(!stream) break; if(at!==cur) continue; overlay(r,v); votes.push(r.verdict+(r.verdict==='jiny'?r.best:'')); votes=votes.slice(-4);
+    const same=n=>votes.length>=n&&votes.slice(-n).every(x=>x===votes.at(-1)), k=r.verdict;
+    if(k==='nevidim'){ if(++lost>3) say('Kostku nevidím celou. Dej ji doprostřed, na světlo, a drž ji konečky prstů.'); }
+    else { lost=0;
+      if(k==='vidim'&&same(2)) say('Kostku vidím a odpovídá modelu. Klepni na Držím ji tak.','ok');
+      if(k==='pred'&&same(2)) say(what(steps[cur].m)+'. Šipka v obraze ukazuje směr.');
+      if(k==='nejiste'&&same(3)) say('Natoč kostku tak, ať vidím otáčenou vrstvu.');
+      if(k==='jiny'&&same(4)) say(wrong(r),'bad');
+      if(k==='hotovo'&&same(3)){ go(cur+1); say('Správně, další tah.','ok'); } }
+    await new Promise(r=>setTimeout(r,30)); }
+  busy=false; }
+function overlay(r,v){ const c=$('over'), b=c.getBoundingClientRect(), dp=Math.min(2,devicePixelRatio||1), w=c.width=b.width*dp|0, h=c.height=b.height*dp|0, g=c.getContext('2d'), s=steps[cur]; // změna šířky plátno zároveň smaže
+  if(!r.p||r.verdict==='nevidim'||r.verdict==='hotovo'||!s.m) return; const {R,t,f}=r.p, k=h/168; // model kamery má osu y dolů a z od diváka
+  const proj=p=>{const x=app(R,p),z=x[2]+t[2];return [w/2+(x[0]+t[0])/z*f*k,h/2+(x[1]+t[1])/z*f*k];};
+  const V=[R[0],R[1],R[2],-R[3],-R[4],-R[5],-R[6],-R[7],-R[8]]; arrow(g,proj,V,s.m,dp*5); }
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) stopCam(); });
+show();
+}
+</script>
+</body>
+</html>
